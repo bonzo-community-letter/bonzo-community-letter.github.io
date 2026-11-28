@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
 import { config } from '../config'
@@ -123,19 +123,53 @@ export function DonateDialog({ open, onClose }: { open: boolean; onClose: () => 
           letter.
         </p>
 
-        <dl className="mt-4 grid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1.5 border-y border-rule/60 py-3 text-xs">
-          {MILESTONES.map((milestone, index) => (
-            <Fragment key={milestone.hours}>
-              <dt className="text-ink-faint">
-                Milestone {index + 1} · {milestone.hours} h at {CAMPAIGN_TPS} TPS
-              </dt>
-              <dd className="text-right font-mono text-ink tabular-nums">{formatUsd(milestone.usd)}</dd>
-            </Fragment>
-          ))}
-        </dl>
+        {/* One bar per milestone, and the milestones are spent in order: a bar stays empty
+            until the one before it is full. Raised against the run up to each target, not
+            against the campaign goal — otherwise the second bar would already be a fifth
+            full while the first still has a third to go. */}
+        <div className="mt-2 border-y border-rule/60 py-1.5">
+          {MILESTONES.map((milestone, index) => {
+            const from = index === 0 ? 0 : (MILESTONES[index - 1]?.usd ?? 0)
+            const span = milestone.usd - from
+            const raised = treasury ? Math.min(Math.max(treasury.usd - from, 0), span) : 0
+            const share = span > 0 ? raised / span : 0
+            const label = `Milestone ${index + 1} · ${milestone.hours} h at ${CAMPAIGN_TPS} TPS`
+            return (
+              <div
+                key={milestone.hours}
+                className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 py-1 text-xs"
+              >
+                <span className="text-ink-faint">{label}</span>
+                <div
+                  role="progressbar"
+                  aria-label={label}
+                  aria-valuemin={from}
+                  aria-valuemax={milestone.usd}
+                  aria-valuenow={treasury ? Math.round(from + raised) : undefined}
+                  aria-valuetext={
+                    treasury
+                      ? raised === span
+                        ? `${formatUsd(milestone.usd)} reached`
+                        : raised === 0
+                          ? `Not reached yet, starts at ${formatUsd(from)}`
+                          : `${formatUsd(from + raised)} of ${formatUsd(milestone.usd)} raised, ${formatPercent(share)}`
+                      : 'Funding is being read'
+                  }
+                  className="h-[3px] overflow-hidden rounded-full bg-rule"
+                >
+                  <div
+                    className="h-full rounded-full bg-accent transition-[width] duration-700 ease-out"
+                    style={{ width: `${share * 100}%` }}
+                  />
+                </div>
+                <span className="w-[3.5rem] text-right font-mono text-ink tabular-nums">{formatUsd(milestone.usd)}</span>
+              </div>
+            )
+          })}
+        </div>
 
         {treasury ? (
-          <p className="mt-3 text-[0.6875rem] uppercase tracking-[0.12em] text-ink-faint">
+          <p className="mt-2 text-[0.6875rem] uppercase tracking-[0.12em] text-ink-faint">
             Raised so far <span className="text-ink tabular-nums">{formatUsd(treasury.usd)}</span>{' '}
             of <span className="tabular-nums">{formatUsd(CAMPAIGN_GOAL_USD)}</span> (
             <span className="tabular-nums">{formatPercent(shareOf(treasury.usd))}</span>)
@@ -149,7 +183,7 @@ export function DonateDialog({ open, onClose }: { open: boolean; onClose: () => 
               alt={`QR code for the treasury account ${account}`}
               width={240}
               height={240}
-              className="h-[144px] w-[144px] rounded-sm border border-rule sm:h-[168px] sm:w-[168px]"
+              className="h-[112px] w-[112px] rounded-sm border border-rule sm:h-[168px] sm:w-[168px]"
             />
           ) : (
             <div className="flex h-[144px] w-[144px] items-center justify-center rounded-sm border border-rule text-center text-[0.625rem] leading-tight text-ink-faint sm:h-[168px] sm:w-[168px]">
