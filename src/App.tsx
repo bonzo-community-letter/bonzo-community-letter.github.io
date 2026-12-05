@@ -9,6 +9,7 @@ import { SiteFooter } from './components/SiteFooter'
 import { closeTips } from './components/Tip'
 import { Testimonials } from './components/Testimonials'
 import { Backdrop } from './components/Backdrop'
+import { BountyCounter } from './components/BountyCounter'
 import { sampleSignatures } from './content/demo'
 import { useSignatures } from './hooks/useSignatures'
 import { config } from './config'
@@ -76,6 +77,12 @@ export function App() {
               sample={sample}
               demo={demoReel}
             />
+          </div>
+          {/* The count sits after the comments: the comments are the people, the figure is
+              the argument, and a reader who has just read what was lost reads the number
+              differently than one who met it first. */}
+          <div id="bounty" className="scroll-mt-20">
+            <BountyCounter />
           </div>
           {/* The status box is a build-time instrument, not part of the letter: it exists
               while the text is a draft and leaves with it. */}

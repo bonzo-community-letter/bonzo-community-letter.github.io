@@ -60,6 +60,9 @@
   --color-ink-faint: #94897c;
   --color-rule: #2e2822;
   --color-accent: #d97a5a;
+  /* The same coral on paper: #d97a5a is 3.0:1 on the sheet, which is a highlight and not
+     text. This one is 4.9:1, so a marked passage stays readable when the panel is light. */
+  --color-accent-deep: #b4522e;
 
   /* The sheet keeps its own light surface and its own ink. */
   --color-sheet: #fffdfa;
