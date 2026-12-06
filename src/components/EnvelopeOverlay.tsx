@@ -215,12 +215,14 @@ export function EnvelopeOverlay() {
       }
     }
 
-    /** What was last written to the DOM, so a frame that changes nothing writes nothing. */
-    const painted = { layer: '', flap: '' }
-    /** Set once, on the first frame: the compositor drives the transforms unless the
-     *  scroll-driven animation turned out not to be there. */
-    const driven = { current: CSS_DRIVEN }
+    /** Whether the compositor moves the envelope. Reduced motion switches the animations
+     *  off in the stylesheet, so there the script has to drive — and the first real scroll
+     *  settles the question for a browser that claims the feature and then does nothing. */
+    const driven = { current: CSS_DRIVEN && !reduced }
     const checked = { current: false }
+    /** Where the page was when the compositor was last believed, and what it painted. */
+    let seenAt = 0
+    let seenTransform = ''
 
     const apply = (): void => {
       const { progress, exit } = latest.current
@@ -240,28 +242,52 @@ export function EnvelopeOverlay() {
       // A browser can claim `animation-timeline` and still not run the animation on this
       // element. The transform is written by the compositor or by this loop, never both:
       // the first frame checks that the animation actually exists, and falls back if not.
-      if (!driven.current && !checked.current) {
+      if (!checked.current) {
         checked.current = true
         const anims = typeof front.current?.getAnimations === 'function' ? front.current.getAnimations() : []
-        driven.current = CSS_DRIVEN && anims.length > 0
+        // Reduced motion switches the animations off in the stylesheet, so the compositor
+        // cannot be driving anything there whatever `getAnimations` reports.
+        driven.current = CSS_DRIVEN && !reduced && anims.length > 0
+        seenAt = window.scrollY
+        seenTransform = front.current ? getComputedStyle(front.current).transform : ''
       }
 
-      if (!driven.current && transform !== painted.layer) {
-        painted.layer = transform
-        if (front.current) front.current.style.transform = transform
-        if (back.current) back.current.style.transform = transform
+      // A scroll-driven animation can be listed and still not advance — some machines
+      // report support and then paint a frozen envelope over the letter. One real scroll
+      // is enough to tell: if the transform did not move, the script takes over.
+      if (driven.current && Math.abs(window.scrollY - seenAt) > 24) {
+        const now = front.current ? getComputedStyle(front.current).transform : ''
+        if (now === seenTransform) {
+          driven.current = false
+          if (front.current) front.current.style.transform = transform
+          if (back.current) back.current.style.transform = transform
+        }
+        // checked and passed: never ask again
+        seenAt = Number.NaN
+      }
+
+      // Compared against the inline style, not against a remembered value: React owns the
+      // same property in its `style` prop, so any re-render puts its own transform back.
+      // A cache would then believe the work was done and never write again — which is how
+      // the envelope came to stand still in front of the letter with reduced motion.
+      if (!driven.current) {
+        if (front.current && front.current.style.transform !== transform) {
+          front.current.style.transform = transform
+        }
+        if (back.current && back.current.style.transform !== transform) {
+          back.current.style.transform = transform
+        }
       }
 
       // the flap element is replaced when it changes layers, so the cache is checked.
       // `style.transform`, not the SVG attribute: the attribute re-rasterises the drawing
       // on every frame, the CSS transform is composited.
       if (!flapEl || !flapEl.isConnected) flapEl = document.querySelector<SVGGElement>('[data-flap]')
-      if (flapEl && !driven.current) {
+      // On a phone the flap never turns — the stylesheet says so, and the script must not
+      // undo it: there the envelope is open from the first paint and only leaves.
+      if (flapEl && !driven.current && opensOnScroll) {
         const flapTransform = `translateY(${(2 * 256 * progress).toFixed(2)}px) scaleY(${(1 - 2 * progress).toFixed(4)})`
-        if (flapTransform !== painted.flap) {
-          painted.flap = flapTransform
-          flapEl.style.transform = flapTransform
-        }
+        if (flapEl.style.transform !== flapTransform) flapEl.style.transform = flapTransform
       }
 
       // the flap changes sides once, when it passes vertical: that is the only thing
@@ -273,17 +299,14 @@ export function EnvelopeOverlay() {
       }
     }
 
-    if (reduced) {
-      latest.current = { progress: 1, exit: 0, lifted: true }
-      apply()
-      return
-    }
-
     const update = (): void => {
       // the envelope is fixed, so its viewport position never changes — both values
       // are simply how far the page has been scrolled. They start together.
       const scroll = window.scrollY
       const opens = envelopeOpensOnScroll(window.innerWidth)
+      // The flap follows the scroll even with reduced motion: that is not an animation
+      // running on its own, it is the page's own position — and skipping it leaves the
+      // envelope open and standing in the middle of the hero.
       latest.current.progress = opens ? clamp01(scroll / REVEAL_DISTANCE) : 1
       latest.current.exit = clamp01(scroll / EXIT_DISTANCE)
       if (opens !== opensOnScroll) setOpensOnScroll(opens)
